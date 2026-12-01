@@ -5,7 +5,7 @@ class PlaidAccount::Investments::HoldingsProcessor
   end
 
   def process
-    return unless plaid_account.raw_holdings_payload&.key?("holdings")
+    return unless plaid_account.raw_holdings_payload&.[]("holdings").is_a?(Array)
 
     Account.transaction do
       current_ids = []

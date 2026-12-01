@@ -43,6 +43,17 @@ class PlaidAccount::Investments::HoldingsProcessorTest < ActiveSupport::TestCase
     assert_equal [], link.reload.current_holdings_ids
   end
 
+  test "does not publish an empty snapshot when holdings data is unavailable" do
+    account = @plaid_account.current_account
+    holding = account.holdings.first!
+    link = AccountProvider.create!(account: account, provider: @plaid_account, current_holdings_ids: [ holding.id ])
+    @plaid_account.update!(raw_holdings_payload: { holdings: nil })
+
+    PlaidAccount::Investments::HoldingsProcessor.new(@plaid_account, security_resolver: @security_resolver).process
+
+    assert_equal [ holding.id ], link.reload.current_holdings_ids
+  end
+
   test "creates holding records from Plaid holdings snapshot" do
     test_investments_payload = {
       securities: [], # mocked
