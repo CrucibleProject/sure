@@ -45,7 +45,8 @@ class PlaidAccount::Investments::HoldingsProcessorTest < ActiveSupport::TestCase
 
   test "does not publish an empty snapshot when holdings data is unavailable" do
     account = @plaid_account.current_account
-    holding = account.holdings.first!
+    holding = account.holdings.create!(security: securities(:aapl), date: Date.current,
+      qty: 10, price: 100, amount: 1000, currency: "USD")
     link = AccountProvider.create!(account: account, provider: @plaid_account, current_holdings_ids: [ holding.id ])
     @plaid_account.update!(raw_holdings_payload: { holdings: nil })
 

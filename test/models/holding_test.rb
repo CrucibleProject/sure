@@ -350,6 +350,10 @@ class HoldingTest < ActiveSupport::TestCase
 
   test "remap_security! merges holdings on collision by combining qty and amount" do
     new_security = create_security("GOOG", prices: [ { date: Date.current, price: 100.00 } ])
+    item = @account.family.coinstats_items.create!(name: "CoinStats", api_key: "test-key")
+    provider = item.coinstats_accounts.create!(name: "Provider", currency: "USD")
+    link = AccountProvider.create!(account: @account, provider: provider, current_holdings_ids: [ @amzn.id ])
+    @amzn.update!(account_provider: link)
 
     # Create an existing holding for the new security on the same date
     existing_goog = @account.holdings.create!(
@@ -371,6 +375,7 @@ class HoldingTest < ActiveSupport::TestCase
 
     # The AMZN holding on collision date should be deleted, merged into GOOG
     assert_equal initial_count - 1, @account.holdings.count
+    assert_equal [ existing_goog.id ], link.reload.current_holdings_ids
 
     # The existing GOOG holding should have merged values
     existing_goog.reload

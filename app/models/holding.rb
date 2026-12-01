@@ -188,6 +188,10 @@ class Holding < ApplicationRecord
           merge_attrs[:security_locked] = true # Lock merged holding to prevent provider overwrites
 
           existing.update!(merge_attrs)
+          if holding.account_provider&.current_holdings_ids&.include?(holding.id)
+            current_ids = holding.account_provider.current_holdings_ids - [ holding.id ]
+            holding.account_provider.update!(current_holdings_ids: (current_ids + [ existing.id ]).uniq)
+          end
           holding.destroy!
         else
           # No collision: update to new security
