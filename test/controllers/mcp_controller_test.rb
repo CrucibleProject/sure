@@ -80,6 +80,10 @@ class McpControllerTest < ActionDispatch::IntegrationTest
     code = Rack::Utils.parse_query(URI.parse(response.location).query)["code"]
     assert code.present?, "Authorization response should contain a code"
 
+    grant = Doorkeeper::AccessGrant.find_by!(application: app)
+    assert_equal challenge, grant.code_challenge
+    assert_equal "S256", grant.code_challenge_method
+
     post "/oauth/token", params: {
       grant_type: "authorization_code",
       client_id: app.uid,
@@ -97,6 +101,36 @@ class McpControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :ok
     assert_mcp_initialize_response(JSON.parse(response.body)["result"])
+  end
+
+  test "rejects an authorization code with an incorrect PKCE verifier" do
+    app = Doorkeeper::Application.create!(
+      name: "PKCE MCP Client #{SecureRandom.hex(4)}",
+      redirect_uri: "https://claude.ai/callback",
+      confidential: false
+    )
+    verifier = SecureRandom.urlsafe_base64(64)
+    grant = Doorkeeper::AccessGrant.create!(
+      application: app,
+      resource_owner_id: @user.id,
+      expires_in: 10.minutes,
+      redirect_uri: app.redirect_uri,
+      scopes: "read_write",
+      code_challenge: Base64.urlsafe_encode64(Digest::SHA256.digest(verifier), padding: false),
+      code_challenge_method: "S256"
+    )
+
+    post "/oauth/token", params: {
+      grant_type: "authorization_code",
+      client_id: app.uid,
+      redirect_uri: app.redirect_uri,
+      code: grant.plaintext_token,
+      code_verifier: SecureRandom.urlsafe_base64(64)
+    }
+
+    assert_response :bad_request
+    assert_equal "invalid_grant", JSON.parse(response.body)["error"]
+    assert_not JSON.parse(response.body).key?("access_token")
   end
 
   test "rejects token with read-only scope" do
