@@ -83,7 +83,7 @@ class Security::HealthCheckerTest < ActiveSupport::TestCase
     assert @new_offline_security.offline?
   end
 
-  test "after enough consecutive health check failures, security goes offline and prices are deleted" do
+  test "after enough consecutive health check failures, security goes offline and prices are preserved" do
     # Create one test price
     Security::Price.create!(
       security: @due_for_check_security,
@@ -113,7 +113,19 @@ class Security::HealthCheckerTest < ActiveSupport::TestCase
     # We've now exceeded the max consecutive failures, so the security should be marked offline
     hc.run_check
     assert @due_for_check_security.offline?
-    assert_equal 0, @due_for_check_security.prices.count
+    assert_equal 1, @due_for_check_security.prices.count
+  end
+
+  test "an unavailable provider does not count as a failure or replace the offline reason" do
+    @due_for_check_security.update!(offline: true, offline_reason: "provider_disabled", failed_fetch_count: 5)
+    @due_for_check_security.stubs(:price_data_provider).returns(nil)
+    @provider.expects(:fetch_security_price).never
+
+    Security::HealthChecker.new(@due_for_check_security).run_check
+
+    @due_for_check_security.reload
+    assert_equal "provider_disabled", @due_for_check_security.offline_reason
+    assert_equal 5, @due_for_check_security.failed_fetch_count
   end
 
   test "failure incrementor increases for each health check failure" do

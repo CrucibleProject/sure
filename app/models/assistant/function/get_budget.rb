@@ -121,33 +121,33 @@ class Assistant::Function::GetBudget < Assistant::Function
           actual_income: format_money(budget.actual_income),
           remaining_expected_income: budget.initialized? ? format_money((budget.expected_income || 0) - budget.actual_income) : nil
         },
-        categories: groups.map { |group| serialize_group(group, include_daily_suggestion: budget.current?) }
+        categories: groups.map { |group| serialize_group(group, include_daily_suggestion: budget.current?, configured: budget.initialized?) }
       }
     end
 
-    def serialize_group(group, include_daily_suggestion:)
+    def serialize_group(group, include_daily_suggestion:, configured:)
       parent = group.budget_category
-      serialize_category(parent, include_daily_suggestion: include_daily_suggestion).merge(
+      serialize_category(parent, include_daily_suggestion: include_daily_suggestion, configured: configured).merge(
         color: parent.category.color,
         subcategories: group.budget_subcategories.map do |sub|
-          serialize_category(sub, include_daily_suggestion: include_daily_suggestion).merge(
+          serialize_category(sub, include_daily_suggestion: include_daily_suggestion, configured: configured).merge(
             inherits_parent_budget: sub.inherits_parent_budget?
           )
         end
       )
     end
 
-    def serialize_category(bc, include_daily_suggestion:)
+    def serialize_category(bc, include_daily_suggestion:, configured:)
       payload = {
         name: bc.name,
         budgeted: format_money(bc.display_budgeted_spending),
         actual: format_money(bc.actual_spending),
-        available: format_money(bc.available_to_spend),
-        percent_spent: format_percent(bc.percent_of_budget_spent || 0),
-        status: category_status(bc)
+        available: configured ? format_money(bc.available_to_spend) : nil,
+        percent_spent: configured ? format_percent(bc.percent_of_budget_spent || 0) : nil,
+        status: configured ? category_status(bc) : "not_configured"
       }
 
-      if include_daily_suggestion
+      if include_daily_suggestion && configured
         suggestion = bc.suggested_daily_spending
         payload[:suggested_daily_spending] = suggestion[:amount].format if suggestion
       end

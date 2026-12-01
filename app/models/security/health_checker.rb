@@ -5,7 +5,7 @@
 # Each security goes through some basic health checks.  If failed, this class is responsible for:
 # - Marking failed attempts and incrementing the failed attempts counter
 # - Marking the security offline if enough consecutive failed checks occur
-# - When we move a security "offline", delete all prices for that security as we assume they are bad data
+# - Preserve existing price history when a provider becomes unavailable
 #
 # The health checker is run daily through SecurityHealthCheckJob (see config/schedule.yml), but not all
 # securities will be checked every day (we run in batches)
@@ -48,6 +48,8 @@ class Security::HealthChecker
 
   def run_check
     Rails.logger.info("Running health check for #{security.ticker}")
+
+    return if provider.blank?
 
     if latest_provider_price
       handle_success
@@ -125,7 +127,14 @@ class Security::HealthChecker
           failed_fetch_count: MAX_CONSECUTIVE_FAILURES + 1,
           failed_fetch_at: Time.current
         )
-        security.prices.delete_all
       end
+
+      DebugLogEntry.capture(
+        category: "security_health_check",
+        level: "error",
+        message: "Security marked offline after failed health checks; existing price history preserved",
+        source: self.class.name,
+        metadata: { security_id: security.id, ticker: security.ticker }
+      )
     end
 end

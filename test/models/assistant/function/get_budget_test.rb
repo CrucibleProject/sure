@@ -12,6 +12,15 @@ class Assistant::Function::GetBudgetTest < ActiveSupport::TestCase
     assert_nil month[:totals][:percent_of_budget_spent]
     assert_nil month[:totals][:overage_percent]
     assert month[:totals][:actual_spending].present?
+    month[:categories].each do |category|
+      [ category, *category[:subcategories] ].each do |row|
+        assert_nil row[:available]
+        assert_nil row[:percent_spent]
+        assert_equal "not_configured", row[:status]
+        refute row.key?(:suggested_daily_spending)
+        assert row[:actual].present?
+      end
+    end
   end
 
   setup do

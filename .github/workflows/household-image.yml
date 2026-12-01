@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
       PLAID_CLIENT_ID: foo
@@ -43,13 +43,19 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: ruby/setup-ruby@14594264cd68ce8a2345dd349bc3d138a4ef85c8 # v1.327.0
+      - uses: ruby/setup-ruby@f9c4492e86def3e644ab32a0ef185eda5b0c20d0 # v1.342.0
         with:
           ruby-version: .ruby-version
           bundler-cache: true
 
       - name: Lint
         run: bin/rubocop -f github
+
+      - name: Security analysis
+        run: |
+          bin/brakeman --no-pager
+          gem install bundler-audit --no-document
+          bundler-audit check --update
 
       - name: Database setup
         run: |
@@ -61,7 +67,7 @@ jobs:
         run: bin/rails test
 
   system:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
       PLAID_CLIENT_ID: foo
@@ -90,7 +96,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: ruby/setup-ruby@14594264cd68ce8a2345dd349bc3d138a4ef85c8 # v1.327.0
+      - uses: ruby/setup-ruby@f9c4492e86def3e644ab32a0ef185eda5b0c20d0 # v1.342.0
         with:
           ruby-version: .ruby-version
           bundler-cache: true
@@ -107,7 +113,7 @@ jobs:
   build:
     needs: [test, system]
     if: startsWith(github.ref, 'refs/tags/household-')
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
       packages: write
