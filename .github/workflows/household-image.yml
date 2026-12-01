@@ -61,6 +61,8 @@ jobs:
         run: |
           bin/rails db:create
           bin/rails db:schema:load
+          bin/rails db:migrate:down VERSION=20261130000000
+          bin/rails db:migrate
           bin/rails db:seed
 
       - name: Unit and integration tests
@@ -105,6 +107,8 @@ jobs:
         run: |
           bin/rails db:create
           bin/rails db:schema:load
+          bin/rails db:migrate:down VERSION=20261130000000
+          bin/rails db:migrate
           bin/rails db:seed
 
       - name: System tests
