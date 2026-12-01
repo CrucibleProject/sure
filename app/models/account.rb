@@ -523,10 +523,8 @@ class Account < ApplicationRecord
   end
 
   def current_holdings
-    if (provider_snapshot_date = latest_provider_holdings_snapshot_date)
-      holdings
-        .where.not(account_provider_id: nil)
-        .where(date: provider_snapshot_date)
+    if provider_holdings_snapshot?
+      provider_snapshot_holdings
         .where.not(qty: 0)
         .order(amount: :desc)
     else
@@ -544,6 +542,21 @@ class Account < ApplicationRecord
 
   def latest_provider_holdings_snapshot_date
     holdings.where.not(account_provider_id: nil).maximum(:date)
+  end
+
+  def provider_holdings_snapshot?
+    account_providers.where.not(current_holdings_ids: nil).exists? || latest_provider_holdings_snapshot_date.present?
+  end
+
+  # Snapshot membership and a position's price date are different facts. Plaid
+  # can return Friday-priced mutual funds alongside Monday-priced equities.
+  def provider_snapshot_holdings
+    provider_holdings = holdings.where.not(account_provider_id: nil)
+    snapshots = account_providers.where.not(current_holdings_ids: nil).pluck(:id, :current_holdings_ids)
+    current_ids = snapshots.flat_map(&:last)
+    legacy = provider_holdings.where.not(account_provider_id: snapshots.map(&:first))
+      .where(date: latest_provider_holdings_snapshot_date)
+    provider_holdings.where(id: current_ids).or(legacy)
   end
 
   def start_date

@@ -5,37 +5,65 @@ class PlaidAccount::Investments::HoldingsProcessor
   end
 
   def process
-    holdings.each do |plaid_holding|
-      resolved_security_result = security_resolver.resolve(plaid_security_id: plaid_holding["security_id"])
+    return unless plaid_account.raw_holdings_payload&.key?("holdings")
 
-      next unless resolved_security_result.security.present?
+    Account.transaction do
+      current_ids = []
+      complete = true
+      holdings.each do |plaid_holding|
+        resolved_security_result = security_resolver.resolve(plaid_security_id: plaid_holding["security_id"])
 
-      security = resolved_security_result.security
+        unless resolved_security_result.security.present?
+          complete = false unless resolved_security_result.brokerage_cash?
+          next
+        end
 
-      # Parse quantity and price into BigDecimal for proper arithmetic
-      quantity_bd = parse_decimal(plaid_holding["quantity"])
-      price_bd = parse_decimal(plaid_holding["institution_price"])
+        security = resolved_security_result.security
 
-      # Skip if essential values are missing
-      next if quantity_bd.nil? || price_bd.nil?
+        # Parse quantity and price into BigDecimal for proper arithmetic
+        quantity_bd = parse_decimal(plaid_holding["quantity"])
+        price_bd = parse_decimal(plaid_holding["institution_price"])
 
-      # Compute amount using BigDecimal arithmetic to avoid floating point drift
-      amount_bd = quantity_bd * price_bd
+        # Skip if essential values are missing
+        if quantity_bd.nil? || price_bd.nil?
+          complete = false
+          next
+        end
 
-      # Normalize date - handle string, Date, or nil
-      holding_date = parse_date(plaid_holding["institution_price_as_of"]) || Date.current
+        # Compute amount using BigDecimal arithmetic to avoid floating point drift
+        amount_bd = quantity_bd * price_bd
 
-      import_adapter.import_holding(
-        security: security,
-        quantity: quantity_bd,
-        amount: amount_bd,
-        currency: plaid_holding["iso_currency_code"] || account.currency,
-        date: holding_date,
-        price: price_bd,
-        account_provider_id: plaid_account.account_provider&.id,
-        source: "plaid",
-        delete_future_holdings: false  # Plaid doesn't allow holdings deletion
-      )
+        # Normalize date - handle string, Date, or nil
+        holding_date = parse_date(plaid_holding["institution_price_as_of"]) || Date.current
+
+        holding = import_adapter.import_holding(
+          security: security,
+          quantity: quantity_bd,
+          amount: amount_bd,
+          currency: plaid_holding["iso_currency_code"] || account.currency,
+          date: holding_date,
+          price: price_bd,
+          account_provider_id: plaid_account.account_provider&.id,
+          source: "plaid",
+          delete_future_holdings: false  # Plaid doesn't allow holdings deletion
+        )
+        if holding.account_provider_id == plaid_account.account_provider&.id
+          current_ids << holding.id
+        else
+          complete = false
+        end
+      end
+
+      if complete
+        plaid_account.account_provider&.update!(current_holdings_ids: current_ids.uniq)
+      else
+        DebugLogEntry.capture(
+          category: "holdings_import", level: "warn",
+          message: "Incomplete Plaid holdings snapshot; previous position membership preserved",
+          source: "PlaidAccount::Investments::HoldingsProcessor",
+          account_provider: plaid_account.account_provider
+        )
+      end
     end
   end
 

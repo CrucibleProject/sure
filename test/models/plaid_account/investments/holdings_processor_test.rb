@@ -6,6 +6,43 @@ class PlaidAccount::Investments::HoldingsProcessorTest < ActiveSupport::TestCase
     @security_resolver = PlaidAccount::Investments::SecurityResolver.new(@plaid_account)
   end
 
+  test "publishes mixed-date membership and clears it for an empty snapshot" do
+    account = @plaid_account.current_account
+    account.holdings.destroy_all
+    link = AccountProvider.create!(account: account, provider: @plaid_account)
+    @plaid_account.update!(raw_holdings_payload: { holdings: [
+      { security_id: "fund", quantity: 10, institution_price: 100, institution_price_as_of: 3.days.ago.to_date },
+      { security_id: "stock", quantity: 5, institution_price: 200, institution_price_as_of: Date.current }
+    ] })
+    @security_resolver.stubs(:resolve).with(plaid_security_id: "fund").returns(
+      OpenStruct.new(security: securities(:aapl)))
+    @security_resolver.stubs(:resolve).with(plaid_security_id: "stock").returns(
+      OpenStruct.new(security: securities(:msft)))
+
+    processor = PlaidAccount::Investments::HoldingsProcessor.new(@plaid_account, security_resolver: @security_resolver)
+    processor.process
+    assert_equal 2, link.reload.current_holdings_ids.size
+    assert_equal [ securities(:aapl).id, securities(:msft).id ].sort, account.current_holdings.pluck(:security_id).sort
+    assert_equal [ 3.days.ago.to_date, Date.current ], account.current_holdings.order(:date).pluck(:date)
+
+    @plaid_account.update!(raw_holdings_payload: { holdings: [] })
+    processor.process
+    assert_equal [], link.reload.current_holdings_ids
+    assert_empty account.current_holdings
+    assert_equal 2, account.holdings.count
+  end
+
+  test "keeps prior membership when a snapshot contains an unresolved position" do
+    account = @plaid_account.current_account
+    link = AccountProvider.create!(account: account, provider: @plaid_account, current_holdings_ids: [])
+    @plaid_account.update!(raw_holdings_payload: { holdings: [ { security_id: "unknown" } ] })
+    @security_resolver.stubs(:resolve).returns(OpenStruct.new(security: nil, brokerage_cash?: false))
+
+    PlaidAccount::Investments::HoldingsProcessor.new(@plaid_account, security_resolver: @security_resolver).process
+
+    assert_equal [], link.reload.current_holdings_ids
+  end
+
   test "creates holding records from Plaid holdings snapshot" do
     test_investments_payload = {
       securities: [], # mocked

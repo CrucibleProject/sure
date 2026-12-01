@@ -61,6 +61,7 @@ jobs:
         run: |
           bin/rails db:create
           bin/rails db:schema:load
+          bin/rails db:migrate:down VERSION=20261130010000
           bin/rails db:migrate:down VERSION=20261130000000
           bin/rails db:migrate
           bin/rails db:seed
@@ -107,6 +108,7 @@ jobs:
         run: |
           bin/rails db:create
           bin/rails db:schema:load
+          bin/rails db:migrate:down VERSION=20261130010000
           bin/rails db:migrate:down VERSION=20261130000000
           bin/rails db:migrate
           bin/rails db:seed
