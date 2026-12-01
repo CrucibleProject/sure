@@ -74,6 +74,9 @@ class ApplicationSystemTestCase < ActionDispatch::SystemTestCase
 
   def teardown
     reset_viewport
+    # Capybara 3.40 clears storage using a wildcard origin that current Chrome
+    # rejects. A fresh browser also isolates cookies and storage between tests.
+    page.driver.quit if page.driver.is_a?(Capybara::Selenium::Driver)
     super
   end
 
